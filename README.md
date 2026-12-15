@@ -27,3 +27,12 @@ The system is highly customizable - from a small indoor sensor hub to a full out
 ![HTML](https://img.shields.io/badge/HTML5-E34F26?style=flat&logo=html5&logoColor=white): Describes what is on the web page when you open it on your phone. <br>
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat&logo=javascript&logoColor=black) : Runs on your phone receiving data from the ESP-32. <br>
 ![Arduino IDE](https://img.shields.io/badge/Arduino_IDE-00979D?style=flat&logo=arduino&logoColor=white) : The software used to write and upload code to the ESP-32. <br>
+
+### Components used 
+- ESP-32: Acts as the the brain of the weather station.
+- DHT11 sensor: To measure temperature and humidity. 
+- Rain sensor module: To measure the rain level.
+- LDR: To measure light level.
+
+## Coding 
+The weather station project uses a combination of multiple coding languages such as HTML, C++, JavaScript, cpp and CSS. 
