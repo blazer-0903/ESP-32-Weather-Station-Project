@@ -50,7 +50,6 @@ The system is highly customizable - from a small indoor sensor hub to a full out
 <tr><td rowspan='3'>DHT11</td> <td>Data</td> <td>D4</td> </tr>
 <tr><td>VCC</td> <td>3V3</td> </tr>
 <tr><td>GND</td> <td>GND</td> </tr>
-<tr><td rowspan='4'>Rain sensor</td> <td>A0</td> <td>D35</td> </tr>
-<tr><td>D0</td> <td>D27</td> </tr>
+<tr><td rowspan='3'>Rain sensor</td> <td>A0</td> <td>D35</td> </tr>
 <tr><td>GND</td> <td>GND</td> </tr>
 <tr><td>VCC</td> <td>3V3</td></tr>
