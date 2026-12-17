@@ -263,5 +263,4 @@ void loop() {
   timer.run();
 }
 ```
-## Casing design 
 
