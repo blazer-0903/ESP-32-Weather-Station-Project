@@ -44,6 +44,7 @@ The system is highly customizable - from a small indoor sensor hub to a full out
 ### Circuit diagram
 <img width="1536" height="1024" alt="circuit diagram" src="https://github.com/user-attachments/assets/af6f8545-2268-427c-a4b8-86c1b972d2c5" />
 
+
 ### Wiring pin table 
 <table border ='2'>
 <tr><th>Sensor</th> <th>Sensor pin</th> <th>ESP pin</th></tr> 
@@ -53,3 +54,214 @@ The system is highly customizable - from a small indoor sensor hub to a full out
 <tr><td rowspan='3'>Rain sensor</td> <td>A0</td> <td>D35</td> </tr>
 <tr><td>GND</td> <td>GND</td> </tr>
 <tr><td>VCC</td> <td>3V3</td></tr>
+<tr><td rowspan='2'>LDR</td> <td>One leg</td> <td>D34</td> </tr>
+<tr><td>Other leg to 10KOhm resistor</td> <td>Resistor's other leg to GND</td> </tr>
+<tr><td rowspan='4'>3pin slide switch & battery pack</td> <td>Middle(common)</td> <td>Battery pack(+)</td> </tr>
+<tr><td>Outer pin A</td> <td>VIN</td> </tr>
+<tr><td>Outer pin B</td> <td>Leave empty</td> </tr>
+<tr><td>Battery pack black</td> <td>GND</td> </tr>
+</table>
+
+## Coding 
+
+### Weather station code
+* The code for the weather station is given below. This code is also used to find the fault in each of the sensors.
+``` bash
+#include <WiFi.h>
+#include <WebServer.h>
+#include "DHT.h"
+
+// ---------- Settings ----------
+const char* WIFI_SSID = "Your wifi name";
+const char* WIFI_PASS = "Your wifi password";
+
+#define DHTPIN   4
+#define DHTTYPE  DHT11
+#define LDR_PIN  34
+#define RAIN_PIN 35
+
+// Calibrate these from your own tests (section 5)
+const int RAIN_DRY = 4095;   // value with a dry plate
+const int RAIN_WET = 1200;   // value with a wet plate
+
+const unsigned long READ_INTERVAL = 2000;  // ms
+// ------------------------------
+
+DHT dht(DHTPIN, DHTTYPE);
+WebServer server(80);
+
+float temperature = NAN;
+float humidity = NAN;
+int lightPct = 0;
+int rainPct = 0;
+unsigned long lastRead = 0;
+
+int readAveraged(int pin) {
+  long sum = 0;
+  for (int i = 0; i < 10; i++) {
+    sum += analogRead(pin);
+    delay(2);
+  }
+  return sum / 10;
+}
+
+void readSensors() {
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+  if (!isnan(t)) temperature = t;   // keep the last good value on a bad read
+  if (!isnan(h)) humidity = h;
+
+  int lightRaw = readAveraged(LDR_PIN);
+  int rainRaw  = readAveraged(RAIN_PIN);
+
+  lightPct = map(lightRaw, 0, 4095, 0, 100);
+  rainPct  = constrain(map(rainRaw, RAIN_DRY, RAIN_WET, 0, 100), 0, 100);
+
+  Serial.printf("T=%.1f C  H=%.0f %%  Light=%d %%  Rain=%d %%\n",
+                temperature, humidity, lightPct, rainPct);
+}
+
+const char PAGE[] PROGMEM = R"rawliteral(
+<!DOCTYPE html><html><head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather Station</title>
+<style>
+ body{font-family:sans-serif;background:#10202e;color:#fff;text-align:center;margin:0;padding:16px}
+ .card{background:#1c3347;border-radius:14px;margin:12px auto;padding:16px;max-width:360px}
+ .v{font-size:2.4em;font-weight:bold}
+ small{color:#9db4c8}
+</style></head><body>
+<h2>ESP Weather Station</h2>
+<div class="card"><small>Temperature</small><div class="v"><span id="t">--</span> &deg;C</div></div>
+<div class="card"><small>Humidity</small><div class="v"><span id="h">--</span> %</div></div>
+<div class="card"><small>Rain level</small><div class="v"><span id="r">--</span> %</div><small id="rs"></small></div>
+<div class="card"><small>Light level</small><div class="v"><span id="l">--</span> %</div></div>
+<script>
+function update(){
+ fetch('/data').then(r=>r.json()).then(d=>{
+  t.textContent=d.temp; h.textContent=d.hum; r.textContent=d.rain; l.textContent=d.light;
+  rs.textContent = d.rain>40 ? 'Raining' : 'Dry';
+ }).catch(e=>{});
+}
+setInterval(update,3000); update();
+</script></body></html>
+)rawliteral";
+
+void handleRoot() {
+  server.send_P(200, "text/html", PAGE);
+}
+
+void handleData() {
+  char json[128];
+  snprintf(json, sizeof(json),
+           "{\"temp\":%.1f,\"hum\":%.0f,\"rain\":%d,\"light\":%d}",
+           isnan(temperature) ? 0.0 : temperature,
+           isnan(humidity) ? 0.0 : humidity,
+           rainPct, lightPct);
+  server.send(200, "application/json", json);
+}
+
+void setup() {
+  Serial.begin(115200);
+  dht.begin();
+  analogReadResolution(12);
+
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  Serial.print("Connecting to Wi-Fi");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println();
+  Serial.print("Open this on your phone: http://");
+  Serial.println(WiFi.localIP());
+
+  server.on("/", handleRoot);
+  server.on("/data", handleData);
+  server.begin();
+
+  readSensors();
+}
+
+void loop() {
+  server.handleClient();
+  if (millis() - lastRead >= READ_INTERVAL) {
+    lastRead = millis();
+    readSensors();
+  }
+}
+```
+* The weather station shows the data on a custom built dashboard on the Blynk IoT software. Paste this into a new sketch. Replace the three Blynk values with your own and enter your Wi-Fi name and password. The three Blynk defines must be the very first lines in the file, above all includes. Otherwise you get a compile error saying the template ID is not defined. <br>
+* In Arduino IDE: <br>
+  * Sketch > Include Library > Manage Libraries.
+  * Search Blynk.
+  * Install Blynk by Volodymyr Shymanskyy.
+* The code for the Blynk software is given below:
+``` bash
+#define BLYNK_PRINT Serial
+#define BLYNK_TEMPLATE_ID   "TMPLxxxxxxxx"        // from Blynk
+#define BLYNK_TEMPLATE_NAME "ESP Weather Station" // from Blynk
+#define BLYNK_AUTH_TOKEN    "YourAuthTokenHere"   // from Blynk
+
+#include <WiFi.h>
+#include <BlynkSimpleEsp32.h>
+#include "DHT.h"
+
+char ssid[] = "YOUR_WIFI_NAME";
+char pass[] = "YOUR_WIFI_PASSWORD";
+
+#define DHTPIN   4
+#define DHTTYPE  DHT11
+#define LDR_PIN  34
+#define RAIN_PIN 35
+
+const int RAIN_DRY = 4095;   // calibrate from your tests
+const int RAIN_WET = 1200;
+
+DHT dht(DHTPIN, DHTTYPE);
+BlynkTimer timer;
+
+int readAveraged(int pin) {
+  long sum = 0;
+  for (int i = 0; i < 10; i++) {
+    sum += analogRead(pin);
+    delay(2);
+  }
+  return sum / 10;
+}
+
+void sendSensors() {
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+
+  int lightRaw = readAveraged(LDR_PIN);
+  int rainRaw  = readAveraged(RAIN_PIN);
+  int lightPct = map(lightRaw, 0, 4095, 0, 100);
+  int rainPct  = constrain(map(rainRaw, RAIN_DRY, RAIN_WET, 0, 100), 0, 100);
+
+  if (!isnan(t)) Blynk.virtualWrite(V0, t);   // only send good DHT readings
+  if (!isnan(h)) Blynk.virtualWrite(V1, h);
+  Blynk.virtualWrite(V2, rainPct);
+  Blynk.virtualWrite(V3, lightPct);
+
+  Serial.printf("T=%.1f C  H=%.0f %%  Rain=%d %%  Light=%d %%\n",
+                t, h, rainPct, lightPct);
+}
+
+void setup() {
+  Serial.begin(115200);
+  dht.begin();
+  analogReadResolution(12);
+
+  Blynk.begin(BLYNK_AUTH_TOKEN, ssid, pass);
+  timer.setInterval(5000L, sendSensors);   // send every 5 seconds
+}
+
+void loop() {
+  Blynk.run();
+  timer.run();
+}
+```
+## Casing design 
+
